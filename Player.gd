@@ -19,7 +19,7 @@ var coyote_timer := 0.0
 var velocity := Vector2.ZERO
 
 func _physics_process(delta):
-	# Auto-run
+	# Auto-run (speed is controlled by World.gd for progression)
 	velocity.x = run_speed
 
 	# Coyote time update
