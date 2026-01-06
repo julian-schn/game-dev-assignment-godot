@@ -7,18 +7,23 @@ export var ground_thickness := 80
 export var segments_ahead := 60          # how many segments to keep generated in front
 export var segments_behind := 30         # how many segments to keep behind
 export var hole_chance := 0.12           # probability to start a hole
-export var hole_min := 2
-export var hole_max := 6
+export var hole_min := 2                 # minimum hole size in segments
 
 export var death_y := 900                # if player falls below this, respawn
 
 # Speed progression
 export var base_speed := 240.0           # initial speed
-export var speed_increase_rate := 2.0    # speed increase per second
+export var speed_increase_rate := 8.0    # speed increase per second (faster ramp!)
 export var max_speed := 800.0            # cap the speed
 
 # Respawn settings
 export var respawn_countdown := 3.0      # countdown duration in seconds
+
+# Floating platforms
+export var platform_chance := 0.04       # chance to spawn a floating platform
+export var platform_min_height := 100    # minimum height above ground
+export var platform_max_height := 200    # maximum height above ground
+export var platform_width := 3           # platform width in segments
 
 onready var player := $Player
 onready var camera := $Camera2D
@@ -28,9 +33,11 @@ onready var score_label := $CanvasLayer/ScoreLabel
 
 var next_segment_index := 0
 var hole_remaining := 0
+var platform_remaining := 0  # track platform generation
 
 # Keep ground pieces so we can delete old ones
 var pieces := {}  # index -> Node
+var platforms := {}  # index -> Node
 
 # Speed & game state
 var current_speed := 240.0
@@ -46,6 +53,11 @@ var last_score_x := 0.0
 # Store spawn position for respawn
 var spawn_x := 0.0
 var spawn_y := 300.0
+
+# Physics constants (must match Player.gd)
+const JUMP_SPEED := 520.0
+const GRAVITY := 1400.0
+const FALL_GRAVITY_MULT := 1.5
 
 func _ready():
 	randomize()
@@ -140,6 +152,22 @@ func _respawn():
 	# Re-enable player physics
 	player.set_physics_process(true)
 
+func _calculate_max_hole_size() -> int:
+	# Calculate max jumpable distance based on current speed
+	# Jump arc: time_up = jump_speed / gravity
+	# During ascent, gravity is normal; during descent, it's multiplied
+	# Simplified calculation: total air time with some safety margin
+	var time_up = JUMP_SPEED / GRAVITY
+	var time_down = JUMP_SPEED / (GRAVITY * FALL_GRAVITY_MULT)
+	var total_air_time = time_up + time_down
+	
+	# Distance = speed * time, with 80% safety margin so player can clear it
+	var max_jump_distance = current_speed * total_air_time * 0.8
+	var max_segments = int(max_jump_distance / segment_width)
+	
+	# Ensure at least 2 segments minimum
+	return int(max(hole_min, max_segments))
+
 func _ensure_generated():
 	var player_index = int(floor(player.position.x / segment_width))
 	var target_index = player_index + segments_ahead
@@ -156,10 +184,22 @@ func _generate_segment(i):
 
 	# Randomly start a hole sometimes (but not too early)
 	if i > 10 and randf() < hole_chance:
-		hole_remaining = randi() % (hole_max - hole_min + 1) + hole_min
+		# Calculate max hole size based on current speed
+		var max_hole = _calculate_max_hole_size()
+		hole_remaining = randi() % (max_hole - hole_min + 1) + hole_min
 		return
 
-	# Create one ground piece (StaticBody2D with rectangle collision)
+	# Create ground piece
+	_create_ground_piece(i)
+	
+	# Maybe spawn a floating platform
+	if i > 15 and platform_remaining <= 0 and randf() < platform_chance:
+		_create_floating_platform(i)
+		platform_remaining = platform_width + 5  # Space before next platform
+	elif platform_remaining > 0:
+		platform_remaining -= 1
+
+func _create_ground_piece(i):
 	var body = StaticBody2D.new()
 	body.name = "Ground_%d" % i
 	body.position = Vector2(i * segment_width, ground_y)
@@ -186,10 +226,47 @@ func _generate_segment(i):
 	add_child(body)
 	pieces[i] = body
 
+func _create_floating_platform(start_i):
+	# Random height above ground
+	var height_offset = rand_range(platform_min_height, platform_max_height)
+	var platform_y = ground_y - height_offset
+	
+	# Create a multi-segment platform
+	for j in range(platform_width):
+		var idx = start_i + j
+		var body = StaticBody2D.new()
+		body.name = "Platform_%d" % idx
+		body.position = Vector2(idx * segment_width, platform_y)
+		
+		var shape = CollisionShape2D.new()
+		var rect = RectangleShape2D.new()
+		rect.extents = Vector2(segment_width * 0.5, 8)  # Thinner collision
+		shape.shape = rect
+		shape.position = Vector2(segment_width * 0.5, 8)
+		shape.one_way_collision = true  # One-way platform!
+		
+		body.add_child(shape)
+		
+		# Visible platform (brown/wooden color)
+		var visual = ColorRect.new()
+		visual.rect_size = Vector2(segment_width, 24)
+		if j == 0:
+			visual.color = Color(0.45, 0.3, 0.15)  # Left edge darker
+		elif j == platform_width - 1:
+			visual.color = Color(0.45, 0.3, 0.15)  # Right edge darker
+		else:
+			visual.color = Color(0.55, 0.35, 0.2)  # Middle lighter
+		
+		body.add_child(visual)
+		
+		add_child(body)
+		platforms[idx] = body
+
 func _cleanup_old():
 	var player_index = int(floor(player.position.x / segment_width))
 	var min_keep = player_index - segments_behind
 
+	# Cleanup ground pieces
 	var to_remove := []
 	for i in pieces.keys():
 		if i < min_keep:
@@ -199,6 +276,17 @@ func _cleanup_old():
 		if is_instance_valid(pieces[i]):
 			pieces[i].queue_free()
 		pieces.erase(i)
+	
+	# Cleanup platforms
+	to_remove.clear()
+	for i in platforms.keys():
+		if i < min_keep:
+			to_remove.append(i)
+	
+	for i in to_remove:
+		if is_instance_valid(platforms[i]):
+			platforms[i].queue_free()
+		platforms.erase(i)
 
 func _check_death():
 	if player.position.y > death_y:

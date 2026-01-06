@@ -12,6 +12,10 @@ export var fall_gravity_multiplier := 1.5
 export var glide_gravity_multiplier := 0.35
 export var glide_max_fall_speed := 180.0
 
+# Double jump
+export var max_jumps := 2
+var jumps_remaining := 2
+
 # Optional: short "coyote time" (jump shortly after leaving ground)
 export var coyote_time := 0.10
 var coyote_timer := 0.0
@@ -22,16 +26,24 @@ func _physics_process(delta):
 	# Auto-run (speed is controlled by World.gd for progression)
 	velocity.x = run_speed
 
-	# Coyote time update
+	# Reset jumps when on floor
 	if is_on_floor():
+		jumps_remaining = max_jumps
 		coyote_timer = coyote_time
 	else:
 		coyote_timer = max(0.0, coyote_timer - delta)
 
 	# Jump pressed
-	if Input.is_action_just_pressed("jump") and (is_on_floor() or coyote_timer > 0.0):
-		velocity.y = -jump_speed
-		coyote_timer = 0.0
+	if Input.is_action_just_pressed("jump"):
+		# First jump (from ground or coyote time)
+		if is_on_floor() or coyote_timer > 0.0:
+			velocity.y = -jump_speed
+			coyote_timer = 0.0
+			jumps_remaining = max_jumps - 1
+		# Double jump (in air with jumps remaining)
+		elif jumps_remaining > 0:
+			velocity.y = -jump_speed
+			jumps_remaining -= 1
 
 	var is_falling := velocity.y > 0.0
 	var holding_jump := Input.is_action_pressed("jump")

@@ -1,8 +1,9 @@
-[gd_scene load_steps=6 format=2]
+[gd_scene load_steps=7 format=2]
 
 [ext_resource path="res://Player.gd" type="Script" id=1]
 [ext_resource path="res://meowl.png" type="Texture" id=2]
 [ext_resource path="res://World.gd" type="Script" id=3]
+[ext_resource path="res://cobblestone.jpg" type="Texture" id=4]
 
 [sub_resource type="CapsuleShape2D" id=1]
 radius = 29.0
@@ -34,7 +35,6 @@ current = true
 [node name="CanvasLayer" type="CanvasLayer" parent="."]
 
 [node name="CountdownLabel" type="Label" parent="CanvasLayer"]
-visible = false
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
@@ -44,7 +44,9 @@ margin_top = -100.0
 margin_right = 150.0
 margin_bottom = 100.0
 custom_colors/font_color = Color( 1, 1, 1, 1 )
-custom_colors/font_outline_modulate = Color( 0, 0, 0, 1 )
+custom_colors/font_color_shadow = Color( 0, 0, 0, 1 )
+custom_constants/shadow_offset_x = 3
+custom_constants/shadow_offset_y = 3
 custom_fonts/font = SubResource( 2 )
 text = "3"
 align = 1
@@ -79,3 +81,8 @@ margin_right = 400.0
 margin_bottom = -20.0
 custom_colors/font_color = Color( 0.8, 0.8, 0.8, 0.7 )
 text = "SPACE/W: Jump | Hold to glide"
+
+[node name="floor" type="Sprite" parent="."]
+texture = ExtResource( 4 )
+centered = false
+offset = Vector2( 0, 420 )
