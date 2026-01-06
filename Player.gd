@@ -1,19 +1,51 @@
 extends KinematicBody2D
 
-export var speed := 200
+export var run_speed := 240.0
+
+export var jump_speed := 520.0
+export var gravity := 1400.0
+
+# Extra gravity when falling (snappier jump)
+export var fall_gravity_multiplier := 1.5
+
+# Glide: when holding jump while falling, gravity is reduced and fall speed capped
+export var glide_gravity_multiplier := 0.35
+export var glide_max_fall_speed := 180.0
+
+# Optional: short "coyote time" (jump shortly after leaving ground)
+export var coyote_time := 0.10
+var coyote_timer := 0.0
+
 var velocity := Vector2.ZERO
 
 func _physics_process(delta):
-	velocity = Vector2.ZERO
+	# Auto-run
+	velocity.x = run_speed
 
-	if Input.is_action_pressed("ui_right"):
-		velocity.x += 1
-	if Input.is_action_pressed("ui_left"):
-		velocity.x -= 1
-	if Input.is_action_pressed("ui_down"):
-		velocity.y += 1
-	if Input.is_action_pressed("ui_up"):
-		velocity.y -= 1
+	# Coyote time update
+	if is_on_floor():
+		coyote_timer = coyote_time
+	else:
+		coyote_timer = max(0.0, coyote_timer - delta)
 
-	velocity = velocity.normalized() * speed
-	move_and_slide(velocity)
+	# Jump pressed
+	if Input.is_action_just_pressed("jump") and (is_on_floor() or coyote_timer > 0.0):
+		velocity.y = -jump_speed
+		coyote_timer = 0.0
+
+	var is_falling := velocity.y > 0.0
+	var holding_jump := Input.is_action_pressed("jump")
+
+	# Gravity
+	var g := gravity
+	if is_falling:
+		g *= fall_gravity_multiplier
+
+		# Glide only when falling and holding jump
+		if holding_jump:
+			g = gravity * glide_gravity_multiplier
+			velocity.y = min(velocity.y, glide_max_fall_speed)
+
+	velocity.y += g * delta
+
+	velocity = move_and_slide(velocity, Vector2.UP)
